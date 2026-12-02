@@ -3,7 +3,7 @@ import { shareAllSelections } from "@/src/domain/share-all";
 import { suggestedHeadline } from "@/src/domain/suggested-headline";
 import {
   choiceFields, initialAnswer, keptNote, lineAction, MORE_CHOICES, neverUsedAction, PRIMARY_CHOICES, progressLine, resumeSession, settle,
-  productsOfRecords, startSession, currentTool, walkthroughQueue, walkthroughReason, walkthroughSave, type WalkthroughCard,
+  recordQueue, startRecordSession, startSession, currentTool, walkthroughQueue, walkthroughReason, walkthroughSave, type WalkthroughCard,
 } from "./walkthrough";
 
 let next = 0;
@@ -272,16 +272,26 @@ describe("progress and resume", () => {
     expect(currentTool(session, clayDoneElsewhere)?.propId).toBe(exa.prop._id);
   });
 
-  it("walks only the tools a share preview kept private for want of a line, and keeps later arrivals out (#241)", () => {
-    const only = productsOfRecords([clay, exa, devin], [devin.prop._id, clay.prop._id, "unknown-record"]);
-    expect(only.toSorted()).toEqual([clay.prop.productId, devin.prop.productId].toSorted());
-    let session = startSession(queue, only);
-    expect(session.order).toEqual([clay.prop._id, devin.prop._id]);
-    expect(progressLine(session, queue)).toBe("1 of 2");
-    const linear = found("Linear");
-    session = resumeSession(session, walkthroughQueue([clay, exa, devin, linear]));
+  it("walks exactly the records a share preview kept private for want of a line, and nothing joins it later (#241)", () => {
+    const records = recordQueue([clay, exa, devin], [devin.prop._id, clay.prop._id, "unknown-record"]);
+    // Collection order, not request order.
+    expect(records.map(item => item.propId)).toEqual([clay.prop._id, devin.prop._id]);
+    let session = startRecordSession(records);
+    expect(progressLine(session, records)).toBe("1 of 2");
+    session = resumeSession(session, walkthroughQueue([clay, exa, devin, found("Linear")]));
     expect(session.order).toEqual([clay.prop._id, devin.prop._id]);
     session = settle(settle(session, clay.prop._id, "saved"), devin.prop._id, "saved");
-    expect(currentTool(session, queue)).toBeUndefined();
+    expect(currentTool(session, records)).toBeUndefined();
+  });
+
+  it("asks about a record without a line even when another record of its product is complete (#241)", () => {
+    // Share-all shares the complete record and keeps the bare one private; the product-level queue leaves the product out.
+    const complete = { ...clay, prop: { ...clay.prop, _id: "clay-complete", headline: "Lists." } };
+    expect(walkthroughQueue([complete, clay]).map(item => item.propId)).toEqual([]);
+    const records = recordQueue([complete, clay], [clay.prop._id]);
+    expect(records.map(item => [item.propId, item.otherRecords])).toEqual([[clay.prop._id, 1]]);
+    expect(currentTool(startRecordSession(records), records)?.propId).toBe(clay.prop._id);
+    // A record given its line elsewhere is passed over.
+    expect(recordQueue([complete, { ...clay, prop: { ...clay.prop, headline: "Now has one." } }], [clay.prop._id])).toEqual([]);
   });
 });

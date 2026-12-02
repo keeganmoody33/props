@@ -56,3 +56,10 @@ test("a request for lines walks only the requested tools, and waits until the wh
   expect(read("section#walkthrough").text()).toContain("1 of 1");
   expect(read("section#walkthrough").text()).not.toContain("Clay");
 });
+
+test("a request for lines asks about the bare record even when another record of its product is complete (#241)", () => {
+  const complete: WalkthroughCard = { ...waiting, prop: { ...waiting.prop, _id: "prop-clay-complete", headline: "Every list starts here." } };
+  const read = section({ cards: [complete, waiting], collection: "read", linesRequest: { propIds: [waiting.prop._id] } });
+  expect(read("h3").first().text()).toBe("Clay");
+  expect(read("section#walkthrough").text()).toContain("1 of 1");
+});

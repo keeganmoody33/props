@@ -162,28 +162,36 @@ export function walkthroughSave(card: WalkthroughCard, answer: WalkthroughAnswer
 
 export type WalkthroughOutcome = "saved" | "skipped" | "removed" | "left";
 /**
- * `products` names the product each tool in `order` is a record of, so a product is asked about once. `only`, when
- * present, holds the products this walk was started for, such as the tools a share preview kept private for want of a
- * line: tools that arrive later join it only when they are one of those.
+ * `products` names the product each tool in `order` is a record of, so a product is asked about once. `records`, when
+ * present, marks a walk over exactly the records it was started for (see recordQueue): nothing joins it later.
  */
 export type WalkthroughSession = Readonly<{
-  order: readonly string[]; settled: Readonly<Record<string, WalkthroughOutcome>>; products: Readonly<Record<string, string>>; only?: readonly string[];
+  order: readonly string[]; settled: Readonly<Record<string, WalkthroughOutcome>>; products: Readonly<Record<string, string>>; records?: readonly string[];
 }>;
 
 const productsOf = (items: readonly WalkthroughItem[]) => Object.fromEntries(items.map(item => [item.propId, item.card.prop.productId]));
 
-/**
- * The tools there are when the walkthrough starts, or only those of the given products. Skips live only here: after a
- * reload a skipped tool is asked again.
- */
-export function startSession(queue: readonly WalkthroughItem[], only?: readonly string[]): WalkthroughSession {
-  const picked = only ? queue.filter(item => only.includes(item.card.prop.productId)) : queue;
-  return { order: picked.map(item => item.propId), settled: {}, products: productsOf(picked), ...(only ? { only } : {}) };
+/** The tools there are when the walkthrough starts. Skips live only here: after a reload a skipped tool is asked again. */
+export function startSession(queue: readonly WalkthroughItem[]): WalkthroughSession {
+  return { order: queue.map(item => item.propId), settled: {}, products: productsOf(queue) };
 }
 
-/** The products of the given records, so a walk started for those records asks about each product once. */
-export function productsOfRecords(cards: readonly WalkthroughCard[], propIds: readonly string[]): string[] {
-  return [...new Set(cards.filter(card => propIds.includes(card.prop._id)).map(card => card.prop.productId))];
+/**
+ * The given records that still have no line, in collection order. Share-all keeps each record private on its own, so
+ * a walk for the records it kept private asks about each of them, even when another record of the same product is
+ * complete (walkthroughQueue would leave that product out) or a product has two records without a line.
+ */
+export function recordQueue(cards: readonly WalkthroughCard[], propIds: readonly string[]): WalkthroughItem[] {
+  const wanted = new Set(propIds);
+  const records = cards.filter((card): card is WalkthroughItem["card"] => Boolean(card.product));
+  return records.filter(card => wanted.has(card.prop._id) && !onPage(card) && walkthroughLine(card) === "").map(card => ({
+    propId: card.prop._id, card, otherRecords: records.filter(other => other.prop.productId === card.prop.productId).length - 1,
+  }));
+}
+
+/** A walk over exactly these records: what recordQueue gives for them when it starts. */
+export function startRecordSession(queue: readonly WalkthroughItem[]): WalkthroughSession {
+  return { ...startSession(queue), records: queue.map(item => item.propId) };
 }
 
 /**
@@ -191,9 +199,9 @@ export function productsOfRecords(cards: readonly WalkthroughCard[], propIds: re
  * already answered here stays out: removing one record of a product must not bring its twin up as a new tool.
  */
 export function resumeSession(session: WalkthroughSession, queue: readonly WalkthroughItem[]): WalkthroughSession {
+  if (session.records) return session;
   const answered = new Set(session.order.filter(id => session.settled[id]).map(id => session.products[id]));
-  const added = queue.filter(item => !session.order.includes(item.propId) && !answered.has(item.card.prop.productId)
-    && (!session.only || session.only.includes(item.card.prop.productId)));
+  const added = queue.filter(item => !session.order.includes(item.propId) && !answered.has(item.card.prop.productId));
   return added.length ? { ...session, order: [...session.order, ...added.map(item => item.propId)], products: { ...session.products, ...productsOf(added) } } : session;
 }
 
