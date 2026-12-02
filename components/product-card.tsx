@@ -26,6 +26,7 @@ import { productUseLabels } from "@/src/domain/product-uses";
 import { creditHref, creditText, listedCredit } from "@/src/domain/props-credit";
 import { ownerLine } from "@/src/domain/system-lines";
 import { reportHref } from "@/src/domain/report-link";
+import { listedToolSlug } from "@/src/domain/search-listing";
 import { privateUsageCardSchema, type PrivateUsageCard } from "@/src/domain/private-usage-card";
 import { UsageChart } from "./usage-chart";
 import { PrivateUsageCardDetails, PrivateUsageCardPreview } from "./private-usage-card-details";
@@ -579,7 +580,8 @@ export function ProductCard({
 }) {
   const brandPreview = displayMode === "brand-preview";
   // A plain path, never a link the owner typed: the slug was checked as a handle-shaped name when the page was read.
-  const toolHref = toolPageLink && !brandPreview && !sample && audience === "visitor" ? `/tools/${card.product.slug}` : undefined;
+  const toolSlug = toolPageLink && !brandPreview && !sample && audience === "visitor" ? listedToolSlug(card.product) : null;
+  const toolHref = toolSlug ? `/tools/${toolSlug}` : undefined;
   // An invented sample keeps its own wording and never ages.
   const today = sample ? undefined : readOn ?? new Date().toISOString().slice(0, 10);
   const parsedUsage = audience === "owner" && !brandPreview && privateUsage

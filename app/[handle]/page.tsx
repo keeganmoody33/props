@@ -8,6 +8,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { ProductCard } from "@/components/product-card";
 import { getPublicMailboxAggregate } from "@/src/data/get-public-mailbox-aggregate";
 import { getListedToolSlugs } from "@/src/data/search";
+import { listedToolSlug } from "@/src/domain/search-listing";
 import { getPublicProfile } from "@/src/data/get-public-profile";
 import { publicPageMetadata } from "@/src/server/public-site";
 import { reportHref } from "@/src/domain/report-link";
@@ -75,7 +76,7 @@ export default async function ProfilePage({ params }: ProfilePageProps) {
                 goTo={card.goTo}
                 profileHandle={profile.handle}
                 today={today}
-                toolPageLink={toolPages.has(card.product.slug)}
+                toolPageLink={toolPages.has(listedToolSlug(card.product) ?? "")}
               />
             ))}
           </div>

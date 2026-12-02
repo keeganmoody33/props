@@ -9,6 +9,13 @@ export const LISTED_BY_DEFAULT = true;
 export const SHOW_PAST_USERS = true;
 /** A tool added by name has an identity per owner, so it would split by person and never gather a list of people. */
 const PER_OWNER_TOOL_PREFIX = "manual-";
+/**
+ * Search lists a tool added by name under its name instead, so two people who both add "DaVinci Resolve" meet on one
+ * tool page. The directory reserves this prefix, so a named tool never lands on a directory product's page.
+ */
+export const NAMED_TOOL_PREFIX = "named-";
+/** A tool page's slug is handle-shaped, so it is at most this long. */
+const TOOL_SLUG_MAX = 39;
 
 /** The longest search a visitor may send. Longer input is refused, never cut short. */
 export const SEARCH_QUERY_MAX = 80;
@@ -61,6 +68,18 @@ const COMBINING_MARKS = /\p{M}+/gu;
  */
 const sortKey = (name: string) => name.normalize("NFD").replace(COMBINING_MARKS, "").toLowerCase();
 
+/**
+ * The tool page a card is listed under: a directory product's own slug, or for a tool added by name, its name folded to
+ * plain lowercase words ("DaVinci Resolve" and "davinci resolve" meet at named-davinci-resolve). Null when the name
+ * leaves no letters or digits, or is too long for a slug: cutting it short could join two different tools.
+ */
+export function listedToolSlug(product: { slug: string; name: string }): string | null {
+  if (!product.slug.startsWith(PER_OWNER_TOOL_PREFIX)) return product.slug;
+  const words = product.name.normalize("NFD").replace(COMBINING_MARKS, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const slug = `${NAMED_TOOL_PREFIX}${words}`;
+  return words && slug.length <= TOOL_SLUG_MAX ? slug : null;
+}
+
 /** The order people are shown in: by the stored key, character by character, exactly as the database index orders it. */
 export function bySortName(a: { sortName: string }, b: { sortName: string }): number {
   return a.sortName < b.sortName ? -1 : a.sortName > b.sortName ? 1 : 0;
@@ -81,11 +100,17 @@ export function searchListing(profile: ListingProfile | null, listedInSearch: bo
   // A name that is an email address was never chosen as a name, so the handle stands in for it.
   const displayName = profile.displayName.includes("@") ? handle : profile.displayName;
   const rows = profile.cards
-    .filter(card => !card.product.slug.startsWith(PER_OWNER_TOOL_PREFIX) && (SHOW_PAST_USERS || !usedBefore(card)))
-    .map(card => ({
-      productSlug: card.product.slug, productName: card.product.name, searchText: `${card.product.name} ${card.product.slug.replaceAll("-", " ")}`,
-      usedBefore: usedBefore(card), levelLabel: cardStatusLabel({ status: card.status, level: isRelationshipLevel(card.level) ? card.level : undefined }),
-    }));
+    .filter(card => SHOW_PAST_USERS || !usedBefore(card))
+    .flatMap(card => {
+      const productSlug = listedToolSlug(card.product);
+      if (!productSlug) return [];
+      // A named tool's slug words, never its prefix, so a search for "named" doesn't find every tool added by name.
+      const slugWords = (productSlug === card.product.slug ? productSlug : productSlug.slice(NAMED_TOOL_PREFIX.length)).replaceAll("-", " ");
+      return [{
+        productSlug, productName: card.product.name, searchText: `${card.product.name} ${slugWords}`,
+        usedBefore: usedBefore(card), levelLabel: cardStatusLabel({ status: card.status, level: isRelationshipLevel(card.level) ? card.level : undefined }),
+      }];
+    });
   // One person counts once per tool, and current use outranks past use.
   const cards = rows.reduce((kept, row) => {
     const held = kept.get(row.productSlug);

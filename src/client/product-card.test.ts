@@ -1340,6 +1340,12 @@ test("on a listed public page the tool's name opens its tool page; anywhere else
   expect(card({ toolPageLink: true, audience: "owner" })(".card-title a[href^='/tools/']")).toHaveLength(0);
 });
 
+test("a tool added by name opens the tool page it shares with everyone who added that name (#244)", () => {
+  const typed = { ...baseCard, product: { ...baseCard.product, slug: "manual-davinci-0123456789abcdef012345", name: "DaVinci Resolve" } };
+  const $ = load(renderToStaticMarkup(createElement(ProductCard, { card: typed, index: 0, toolPageLink: true })));
+  expect($(".card-front .card-title h2 a").attr("href")).toBe("/tools/named-davinci-resolve");
+});
+
 test("a wordmark card links its drawn wordmark, keeping the hidden name for screen readers", () => {
   const logos = brand.logos.map(logo => ({ ...logo, width: WORDMARK_WIDTH, height: WORDMARK_HEIGHT }));
   const $ = load(renderToStaticMarkup(createElement(ProductCard, {

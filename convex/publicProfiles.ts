@@ -6,7 +6,7 @@ import { publicProfileValidator } from "./validators";
 import { productBrandEligibility, retainedProductBrand } from "./productBrands";
 import { projectPublicProfileV1, withHttpArtifacts } from "../src/domain/public-profile";
 import { handleSchema, RESERVED_HANDLES } from "../src/domain/handle";
-import { bySortName, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, SEARCH_RESULTS_MAX, searchListing, searchProblem, TOOL_CURSOR_MAX, TOOL_PEOPLE_PAGE } from "../src/domain/search-listing";
+import { bySortName, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, NAMED_TOOL_PREFIX, SEARCH_RESULTS_MAX, searchListing, searchProblem, TOOL_CURSOR_MAX, TOOL_PEOPLE_PAGE } from "../src/domain/search-listing";
 import { isHttpUrl } from "../src/domain/http-url";
 import { isRelationshipLevel, type RelationshipLevel } from "../src/domain/relationship-level";
 import { listedUses, type ProductUses } from "../src/domain/product-uses";
@@ -285,9 +285,12 @@ async function changeToolCounts(ctx: MutationCtx, change: ToolChange) {
     if (tool) await ctx.db.delete(tool._id);
     return;
   }
+  // A tool added by name is spelled by each person who adds it. Its page keeps the first spelling it was listed with,
+  // so a later "davinci resolve" never renames "DaVinci Resolve" for everyone.
+  const keepName = tool && change.productSlug.startsWith(NAMED_TOOL_PREFIX);
   const value = {
-    productSlug: change.productSlug, productName: change.productName ?? tool?.productName ?? change.productSlug,
-    searchText: change.searchText ?? tool?.searchText ?? change.productSlug, peopleNow, peopleBefore, people: peopleNow + peopleBefore,
+    productSlug: change.productSlug, productName: (keepName ? tool.productName : change.productName) ?? tool?.productName ?? change.productSlug,
+    searchText: (keepName ? tool.searchText : change.searchText) ?? tool?.searchText ?? change.productSlug, peopleNow, peopleBefore, people: peopleNow + peopleBefore,
   };
   if (!tool) await ctx.db.insert("listedTools", value);
   else if (!sameRow(tool, value)) await ctx.db.patch(tool._id, value);

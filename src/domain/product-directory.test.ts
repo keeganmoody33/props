@@ -77,9 +77,10 @@ describe("parseDirectory validation", () => {
     expect(() => build([tidal, { ...coda, slug: "tidal" }])).toThrow('Directory slug "tidal" is listed twice.');
   });
 
-  it("rejects the manual- and host- namespaces and malformed slugs", () => {
+  it("rejects the manual-, host- and named- namespaces and malformed slugs", () => {
     expect(() => build([{ ...tidal, slug: "manual-tidal" }])).toThrow("reserved manual- namespace");
     expect(() => build([{ ...tidal, slug: "host-tidal" }])).toThrow("reserved host- namespace");
+    expect(() => build([{ ...tidal, slug: "named-tidal" }])).toThrow("reserved named- namespace");
     expect(() => build([{ ...tidal, slug: "Tidal" }])).toThrow("lowercase letters, digits and hyphens");
     expect(() => build([{ ...tidal, slug: "t".repeat(40) }])).toThrow("at most 39 characters");
   });
