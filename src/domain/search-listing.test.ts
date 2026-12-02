@@ -94,6 +94,15 @@ describe("the search listing rule", () => {
     expect(slug("Yahoo!")).toBe(slug("yahoo"));
   });
 
+  it("keeps a name with a character that has no plain spelling off tool pages, so it never joins a different tool", () => {
+    const slug = (name: string) => listedToolSlug({ slug: "manual-x-0123456789abcdef012345", name });
+    expect(slug("M")).toBe("named-m");
+    for (const name of ["Mø", "Straße", "Ǆ Studio", "日本 Tool", "Ca$h App", "Tool™"]) expect(slug(name)).toBeNull();
+    // Accents fold to their plain letters, and punctuation that only separates words is fine.
+    expect(slug("Café Notes (Beta)")).toBe("named-cafe-notes-beta");
+    expect(slug("Bob’s Tool: v2")).toBe("named-bob-s-tool-v2");
+  });
+
   it("never makes an email address searchable: an email-like name lists as the handle", () => {
     const listing = searchListing(profile([card("clay")], { displayName: "sam@example.com" }), true);
     expect(listing?.page).toEqual({ handle: "synthetic-sam", displayName: "synthetic-sam", sortName: "synthetic-sam synthetic-sam", searchText: "synthetic-sam synthetic sam synthetic-sam" });
