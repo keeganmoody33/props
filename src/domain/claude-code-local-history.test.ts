@@ -15,8 +15,10 @@ const CACHE_WRITE = 40;
 const SMALL_INPUT = 1;
 const SMALL_OUTPUT = 2;
 const usage = { input_tokens: INPUT, output_tokens: OUTPUT, cache_read_input_tokens: CACHE_READ, cache_creation_input_tokens: CACHE_WRITE };
-// 7 metrics for each of two months, plus 7 whole-span rows.
-const EXPECTED_ROWS = 21;
+// 8 metrics for each of two months, plus 8 whole-span rows.
+const EXPECTED_ROWS = 24;
+// Two full responses plus one small one, all four token kinds added.
+const ALL_TOKENS = String((INPUT + OUTPUT + CACHE_READ + CACHE_WRITE) * 2 + SMALL_INPUT + SMALL_OUTPUT);
 
 const lines = [
   user("s1", "2026-10-31T23:30:00.000Z"),
@@ -36,7 +38,7 @@ describe("Claude Code local history packet", () => {
     const value = (id: string) => packet.measurements.find(row => row.id === id)?.value;
     expect([value("2026-10:sessions"), value("2026-10:active_days"), value("2026-10:responses"), value("2026-10:input_tokens"), value("2026-10:cache_read_tokens")]).toEqual(["1", "1", "1", "10", "30"]);
     expect([value("2026-11:sessions"), value("2026-11:active_days"), value("2026-11:responses"), value("2026-11:output_tokens"), value("2026-11:cache_creation_tokens")]).toEqual(["2", "2", "2", "22", "40"]);
-    expect([value("all:sessions"), value("all:responses"), value("all:input_tokens")]).toEqual(["3", "3", "21"]);
+    expect([value("all:sessions"), value("all:responses"), value("all:input_tokens"), value("all:total_tokens")]).toEqual(["3", "3", "21", ALL_TOKENS]);
   });
 
   test("puts months in the owner's time zone and names the covered dates", () => {
