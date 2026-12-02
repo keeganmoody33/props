@@ -116,6 +116,8 @@ async function noAxeViolations(browserPage: Page) {
   expect(await pageTop(builder.getByRole("heading", { name: "Your list (12)" }))).toBe(before);
   await search.fill("Field Notes");
   await results.getByRole("option").filter({ hasText: "Add “Field Notes”" }).click();
+  await expect(builder.getByLabel("Tool name")).toHaveValue("Field Notes");
+  await builder.getByRole("button", { name: "Add to list" }).click();
 
   await builder.getByRole("button", { name: "Remove Supabase" }).click();
   await builder.getByRole("combobox", { name: "How you use Clay" }).selectOption("TESTING");
@@ -258,7 +260,35 @@ test("ArrowUp on a fresh query makes the last option active, and Enter adds that
   await search.press("ArrowUp");
   expect((await search.getAttribute("aria-activedescendant"))?.endsWith(`option-${count - 1}`)).toBe(true);
   await search.press("Enter");
+  await expect(builder.getByLabel("Tool name")).toHaveValue("ca");
+  await builder.getByRole("button", { name: "Add to list" }).click();
   await expect(builder.getByRole("list", { name: "Your list (1)" }).locator("strong")).toHaveText(["ca"]);
+});
+
+test("a tool added from search keeps the name its owner checks, not the search text (#242)", async ({ page: browserPage }) => {
+  await open(browserPage, DESKTOP, "light");
+  const builder = browserPage.getByRole("region", { name: "Build your stack" });
+  await expect(builder.getByRole("button", { name: "GTM engineering", exact: true })).toBeVisible();
+  const search = builder.getByRole("combobox", { name: "Search products" });
+  const results = builder.getByRole("listbox", { name: "Matching products" });
+  await search.fill("davinci resolve");
+  await expect(results.getByRole("option").last()).toContainText("Add “davinci resolve”");
+  await search.press("ArrowUp");
+  await search.press("Enter");
+
+  // Nothing joins the list until the owner checks the name.
+  await expect(builder.getByRole("heading", { name: "Your list (0)" })).toBeVisible();
+  const name = builder.getByLabel("Tool name");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("davinci resolve");
+  await name.fill("DaVinci Resolve");
+  await builder.getByRole("button", { name: "Add to list" }).click();
+  await expect(builder.getByRole("list", { name: "Your list (1)" }).locator("strong")).toHaveText(["DaVinci Resolve"]);
+  await expect(search).toBeFocused();
+
+  await builder.getByRole("button", { name: "Save 1 tool privately" }).click();
+  const saves = (await calls(browserPage)).filter(call => call.name === "saveSelection");
+  expect(saves.map(call => call.args.picks)).toEqual([[{ kind: "typed", name: "DaVinci Resolve", status: "ACTIVE", level: "WEEKLY" }]]);
 });
 
 test("a failed save keeps the tray and reuses its operation for the unchanged retry", async ({ page: browserPage }) => {
