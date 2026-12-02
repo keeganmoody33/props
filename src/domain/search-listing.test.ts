@@ -85,6 +85,15 @@ describe("the search listing rule", () => {
     expect(listedToolSlug({ slug: "manual-x-0123456789abcdef012345", name: "!!!" })).toBeNull();
   });
 
+  it("never joins tools whose names differ only by a symbol that names a different tool", () => {
+    const slug = (name: string) => listedToolSlug({ slug: "manual-x-0123456789abcdef012345", name });
+    expect(["C", "C++", "C#", "C*", "C.", "C&C", "C@C"].map(slug)).toEqual([
+      "named-c", "named-c-plus-plus", "named-c-sharp", "named-c-star", "named-c-dot", "named-c-and-c", "named-c-at-c",
+    ]);
+    expect(slug("Node.js")).not.toBe(slug("Node js"));
+    expect(slug("Yahoo!")).toBe(slug("yahoo"));
+  });
+
   it("never makes an email address searchable: an email-like name lists as the handle", () => {
     const listing = searchListing(profile([card("clay")], { displayName: "sam@example.com" }), true);
     expect(listing?.page).toEqual({ handle: "synthetic-sam", displayName: "synthetic-sam", sortName: "synthetic-sam synthetic-sam", searchText: "synthetic-sam synthetic sam synthetic-sam" });

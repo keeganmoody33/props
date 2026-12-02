@@ -16,6 +16,12 @@ const PER_OWNER_TOOL_PREFIX = "manual-";
 export const NAMED_TOOL_PREFIX = "named-";
 /** A tool page's slug is handle-shaped, so it is at most this long. */
 const TOOL_SLUG_MAX = 39;
+/**
+ * Symbols that tell one tool from another ("C", "C++" and "C#"), spelled out as words so dropping them never joins two
+ * tools. Spaces, hyphens and other punctuation only separate words.
+ */
+const SPOKEN_SYMBOLS: Readonly<Record<string, string>> = { "+": "plus", "#": "sharp", "&": "and", "@": "at", ".": "dot", "*": "star" };
+const SPOKEN_SYMBOL = /[+#&@.*]/g;
 
 /** The longest search a visitor may send. Longer input is refused, never cut short. */
 export const SEARCH_QUERY_MAX = 80;
@@ -70,12 +76,14 @@ const sortKey = (name: string) => name.normalize("NFD").replace(COMBINING_MARKS,
 
 /**
  * The tool page a card is listed under: a directory product's own slug, or for a tool added by name, its name folded to
- * plain lowercase words ("DaVinci Resolve" and "davinci resolve" meet at named-davinci-resolve). Null when the name
+ * plain lowercase words ("DaVinci Resolve" and "davinci resolve" meet at named-davinci-resolve), with symbols that
+ * name a different tool spelled out (C++ is named-c-plus-plus, never named-c). Null when the name
  * leaves no letters or digits, or is too long for a slug: cutting it short could join two different tools.
  */
 export function listedToolSlug(product: { slug: string; name: string }): string | null {
   if (!product.slug.startsWith(PER_OWNER_TOOL_PREFIX)) return product.slug;
-  const words = product.name.normalize("NFD").replace(COMBINING_MARKS, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const words = product.name.normalize("NFD").replace(COMBINING_MARKS, "").toLowerCase()
+    .replace(SPOKEN_SYMBOL, symbol => ` ${SPOKEN_SYMBOLS[symbol]} `).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   const slug = `${NAMED_TOOL_PREFIX}${words}`;
   return words && slug.length <= TOOL_SLUG_MAX ? slug : null;
 }
