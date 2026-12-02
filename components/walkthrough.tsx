@@ -233,14 +233,19 @@ export function Walkthrough({ cards, collection = "read", linesRequest = null, o
   const queue = useMemo(() => walkthroughQueue(cards), [cards]);
   const [stored, setSession] = useState<WalkthroughSession | null>(null);
   const [removed, setRemoved] = useState<string[]>([]);
-  // A new request replaces whatever walk was open, while this render still holds the queue it was asked against.
-  const [startedFor, setStartedFor] = useState<LinesRequest | null>(linesRequest);
-  if (linesRequest !== startedFor) {
-    setStartedFor(linesRequest);
-    if (linesRequest) {
-      setRemoved([]);
-      setSession(startSession(queue, productsOfRecords(cards, linesRequest.propIds)));
-    }
+  // A new request replaces whatever walk was open. It waits until the whole collection is read: a requested record on a
+  // later page could otherwise never be matched to its product, and the walk would end without asking about it.
+  const [seenRequest, setSeenRequest] = useState<LinesRequest | null>(null);
+  const [pendingRequest, setPendingRequest] = useState<LinesRequest | null>(null);
+  if (linesRequest !== seenRequest) {
+    setSeenRequest(linesRequest);
+    setPendingRequest(linesRequest);
+    if (linesRequest) setSession(null);
+  }
+  if (pendingRequest && collection === "read") {
+    setPendingRequest(null);
+    setRemoved([]);
+    setSession(startSession(queue, productsOfRecords(cards, pendingRequest.propIds)));
   }
   // A product is asked about once, and whether it still needs an answer can depend on a record on a later page. So the
   // walk is offered only when the whole collection has been read. While later pages are on their way the section is
