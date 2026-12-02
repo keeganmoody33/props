@@ -46,6 +46,8 @@
 .share > p { max-width: 48rem; line-height: 1.5; }
 .share:focus-visible { outline: 3px solid var(--respect-red); outline-offset: 4px; }
 .live { overflow-wrap: anywhere; font-weight: 700; }
+.addLines { display: grid; gap: .75rem; justify-items: start; margin-block: 1rem; padding: 1rem; border: 1px solid currentColor; }
+.addLines p { margin: 0; }
 .skipped { margin-block: 1rem; padding: 1rem; border-inline-start: .4rem solid var(--respect-red); background: var(--paper); }
 .skipped h4 { margin: 0 0 .5rem; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; }
 .skipped ul { margin: 0; padding-inline-start: 1.2rem; line-height: 1.6; }

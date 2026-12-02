@@ -391,6 +391,25 @@ test("a tool page lists people A to Z in two groups, counts people per tool, and
   expect(await f.t.query(api.publicProfiles.sitemapListing, {})).toEqual({ handles: ["synthetic-abe", "synthetic-ria", "synthetic-sam"], tools: ["clay", "github"] });
 });
 
+test("two people who add the same tool by name meet on one tool page, and each page links to it (#244)", async () => {
+  const f = await searchFixture();
+  const typed = (slug: string, name: string) => f.t.run(ctx => ctx.db.insert("products", { slug, name, domain: "", description: "" }));
+  const samResolve = await typed("manual-davinci-0123456789abcdef012345", "DaVinci Resolve");
+  const riaResolve = await typed("manual-davinci-fedcba9876543210fedcba", "davinci resolve");
+  const riaOther = await typed("manual-ableton-0123456789abcdef012345", "Ableton Live");
+  await f.publish(f.as("synthetic-sam"), [[await f.addProp(f.sam, samResolve), true]]);
+  await f.publish(f.as("synthetic-ria"), [[await f.addProp(f.ria, riaResolve, { status: "ARCHIVED", level: "STOPPED" }), true], [await f.addProp(f.ria, riaOther), true]]);
+
+  const page = await f.t.query(api.publicProfiles.toolPage, { slug: "named-davinci-resolve" });
+  expect(page).toMatchObject({ slug: "named-davinci-resolve", name: "DaVinci Resolve", peopleNow: 1, peopleBefore: 1 });
+  expect([page?.now.people.map(person => person.handle), page?.before.people.map(person => person.handle)]).toEqual([["synthetic-sam"], ["synthetic-ria"]]);
+  expect((await f.t.query(api.publicProfiles.searchTools, { q: "resolve" })).tools.map(tool => tool.slug)).toEqual(["named-davinci-resolve"]);
+  expect((await f.t.query(api.publicProfiles.searchTools, { q: "named" })).tools).toEqual([]);
+  expect(await f.t.query(api.publicProfiles.listedToolSlugs, { handle: "synthetic-ria" })).toEqual(expect.arrayContaining(["named-davinci-resolve", "named-ableton-live"]));
+  // A per-owner identity is never a tool page of its own.
+  expect(await f.t.query(api.publicProfiles.toolPage, { slug: "manual-davinci-0123456789abcdef012345" })).toBeNull();
+});
+
 test("with more people than one list shows, an accented name still takes its place among the first, A to Z", async () => {
   const t = convexTest(schema, modules);
   const row = (displayName: string, handle: string) => searchListing({ handle, displayName, cards: [{ product: { slug: "clay", name: "Clay" }, status: "ACTIVE" }] }, undefined)!.page;

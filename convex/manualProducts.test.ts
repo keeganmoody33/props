@@ -84,6 +84,17 @@ test("catalog names preserve products that share a domain, and reject conflictin
   await expect(owner.mutation(add, { name: "Wispr Flow", website: "https://unrelated.example", operationId: "unknown-conflict" })).rejects.toThrow("does not match");
 });
 
+test("a catalog product added by name links to the same home page as a directory pick, not its evidence URL (#243)", async () => {
+  const { t, owner } = await fixture();
+  const claudeCode = await owner.mutation(add, { name: "Claude Code", operationId: "claude-code" });
+  const codex = await owner.mutation(add, { name: "Codex", operationId: "codex" });
+  await t.run(async ctx => {
+    const primary = (propId: string) => ctx.db.query("links").withIndex("by_prop", q => q.eq("propId", propId as Id<"props">)).unique();
+    expect(await primary(claudeCode)).toMatchObject({ url: "https://claude.com/product/claude-code", isPrimary: true });
+    expect(await primary(codex)).toMatchObject({ url: "https://openai.com/codex/", isPrimary: true });
+  });
+});
+
 test("a verified catalog website resolves its canonical identity without accepting caller metadata", async () => {
   const { t, owner } = await fixture();
   const propId = await owner.mutation(add, { name: "My dictation app", website: "https://flowvoice.ai", description: "Private explanation" });

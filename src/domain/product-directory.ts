@@ -53,9 +53,10 @@ export function extractDomain(url: string): string | null {
 }
 
 // The 39-character limit matches the card key. manual- and host- belong to
-// per-user and evidence-derived identities, never to a shared directory entry.
+// per-user and evidence-derived identities, and named- to the tool pages of
+// tools added by name (src/domain/search-listing.ts), never to a shared directory entry.
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,38}$/;
-const RESERVED_SLUG_PREFIXES = ["manual-", "host-"] as const;
+const RESERVED_SLUG_PREFIXES = ["manual-", "host-", "named-"] as const;
 
 // Unlike normalizeVendorName, a typed prefix such as "co" must not collapse to
 // nothing, so corporate suffixes are kept.

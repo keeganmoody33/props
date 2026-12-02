@@ -233,6 +233,54 @@ test("Skip leaves a tool untouched, and a reload resumes at the first tool witho
   await noSidewaysScroll(browserPage);
 });
 
+[{ size: PHONE, theme: "light" }, { size: DESKTOP, theme: "light" }].forEach(({ size, theme }) => test(`a preview that would share nothing offers lines for the tools it kept private, then shares the two given lines at ${size.width}px (#241)`, async ({ page: browserPage }) => {
+  const errors: string[] = [];
+  browserPage.on("pageerror", error => errors.push(error.message));
+  await open(browserPage, size, { seed: seeded, theme: theme as "light" | "dark" });
+  const share = browserPage.getByRole("region", { name: "Share every confirmed tool" });
+  await share.getByRole("button", { name: "Choose your public handle" }).click();
+  const identity = browserPage.locator("#collection-profile");
+  await identity.getByLabel("Handle", { exact: true }).fill("synthetic-lines");
+  await identity.getByRole("button", { name: "Save public identity" }).click();
+
+  // Three saved tools, none with a line: the preview names the wall and the way past it.
+  await share.getByRole("button", { name: "Preview sharing all confirmed tools" }).click();
+  await expect(share.getByRole("status")).toHaveText("Preview ready. Nothing new can be shared. 3 will stay private until you fix them.");
+  await expect(share).toContainText("3 tools have no line yet, so they stay private. A card shows only with a line in your own words.");
+  await noAxeViolations(browserPage);
+  await share.getByRole("button", { name: "Add lines now" }).click();
+
+  const walk = browserPage.getByRole("region", { name: "Go through your tools" });
+  await expect(walk.getByRole("heading", { name: "Claude Code" })).toBeFocused();
+  await expect(walk.getByRole("status")).toHaveText("1 of 3");
+  await walk.getByRole("textbox", { name: "The line on its card" }).fill("Ships my features.");
+  await walk.getByRole("button", { name: "Save and go on" }).click();
+  await expect(walk.getByRole("heading", { name: "Clay" })).toBeFocused();
+  await walk.getByRole("textbox", { name: "The line on its card" }).fill(typed);
+  await walk.getByRole("button", { name: "Save and go on" }).click();
+  await expect(walk.getByRole("heading", { name: "Cursor" })).toBeFocused();
+  await walk.getByRole("button", { name: "Skip" }).click();
+  await expect(walk.getByRole("heading", { name: "Here's your page" })).toBeFocused();
+  expect((await calls(browserPage)).filter(call => call.name === "publishSelected")).toEqual([]);
+
+  // Back at the share step, a fresh preview already holds the two new cards; nothing is public before approval.
+  await walk.getByRole("button", { name: "Preview your page" }).click();
+  await expect(share).toBeFocused();
+  await expect(share.getByRole("status")).toHaveText(`Preview ready. ${SHARED} cards will be shared. 1 will stay private until you fix it.`);
+  const preview = share.getByRole("region", { name: "Your visitor’s view" });
+  await expect(preview.locator("article.product-card")).toHaveCount(SHARED);
+  await expect(preview).toContainText("Ships my features.");
+  await expect(preview).toContainText(typed);
+  await expect(share).toContainText("1 tool has no line yet, so it stays private.");
+  await preview.getByLabel("I approve making exactly this preview visible to anyone with the public link.").check();
+  await preview.getByRole("button", { name: "Publish this preview" }).click();
+  await expect(share.getByRole("status")).toHaveText(`Shared ${SHARED} tools. Your public page is live.`);
+  expect((await stored(browserPage)).cards.filter(card => card.prop.visibility === "PUBLIC").map(card => card.product.name)).toEqual(["Claude Code", "Clay"]);
+  await noAxeViolations(browserPage);
+  await noSidewaysScroll(browserPage);
+  expect(errors).toEqual([]);
+}));
+
 // The collection arrives 25 tools at a time.
 const FIRST_PAGE = 25;
 test("a tool waiting on a later page of a long collection still gets its turn", async ({ page: browserPage }) => {

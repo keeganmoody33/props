@@ -81,6 +81,8 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
   const attempt = useRef<SaveAttempt | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
+  const typedForm = useRef<HTMLDetailsElement>(null);
+  const typedName = useRef<HTMLInputElement>(null);
   const focusSave = useRef(false);
 
   const restoreInto = useRef({ held, signedIn: mode.kind === "signed-in" });
@@ -143,11 +145,23 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
 
   function choose(option: Option) {
     if (option.kind === "entry" && option.state !== "available") return;
-    dispatch(option.kind === "entry"
-      ? { type: "addEntry", entry: option.entry, held }
-      : { type: "addTyped", name: option.name, resolution: { kind: "typed", domain: "" }, held });
     setQuery("");
     setActive(-1);
+    if (option.kind === "typed") {
+      // What was typed to search is rarely the product's name as its card should show it ("davinci resolve"), so the
+      // name opens for the owner to check before it joins the list. Nothing is rewritten for them.
+      setOpen(false);
+      if (typedForm.current) typedForm.current.open = true;
+      if (typedName.current) {
+        // A website typed into the form earlier belongs to whatever was being added then, not to this pick.
+        typedName.current.form?.reset();
+        typedName.current.value = option.name;
+        typedName.current.focus();
+        typedName.current.select();
+      }
+      return;
+    }
+    dispatch({ type: "addEntry", entry: option.entry, held });
     search.current?.focus();
   }
 
@@ -180,6 +194,7 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
     setError("");
     dispatch({ type: "addTyped", name, website, resolution, held });
     form.reset();
+    search.current?.focus();
   }
 
   async function saveTray(onSave: (args: SaveArgs) => Promise<SaveResult>) {
@@ -231,15 +246,16 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
             {option.kind === "entry" ? <>
               <strong>{option.entry.name}</strong>
               <span>{option.state === "available" ? option.entry.domain : STATE_NOTES[option.state]}</span>
-            </> : <><strong>Add “{option.name}”</strong><span>Not in the directory. Add it by name.</span></>}
+            </> : <><strong>Add “{option.name}”</strong><span>Not in the directory. Check its name, then add it.</span></>}
           </li>)}
         </ul>}
       </div>
 
-      <details className={styles.typed}>
+      <details ref={typedForm} className={styles.typed}>
         <summary>Add a tool with its website</summary>
+        <p className={styles.hint}>Write the name the way it should read on your card. Its website is optional.</p>
         <form className="form-grid" onSubmit={event => { event.preventDefault(); addTyped(event.currentTarget); }}>
-          <label>Tool name<input name="name" maxLength={120} required autoComplete="off" /></label>
+          <label>Tool name<input ref={typedName} name="name" maxLength={TYPED_NAME_MAX} required autoComplete="off" /></label>
           <label>Website (optional)<input name="website" inputMode="url" placeholder="product.com" autoComplete="off" /></label>
           <div className="action-row full"><button type="submit" className="secondary-action">Add to list</button></div>
         </form>

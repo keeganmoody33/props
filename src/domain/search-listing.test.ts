@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bySortName, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, previewedUser, SEARCH_QUERY_MAX, SEARCH_WORDS_MAX, SHOW_PAST_USERS, searchListing, searchProblem, usedBefore, type ListingProfile } from "./search-listing";
+import { bySortName, listedToolSlug, LISTED_BY_DEFAULT, LISTED_TOOLS_MAX, previewedUser, SEARCH_QUERY_MAX, SEARCH_WORDS_MAX, SHOW_PAST_USERS, searchListing, searchProblem, usedBefore, type ListingProfile } from "./search-listing";
 import { RELATIONSHIP_LEVELS } from "./relationship-level";
 
 const card = (slug: string, fields: Partial<ListingProfile["cards"][number]> = {}): ListingProfile["cards"][number] => ({
@@ -62,10 +62,45 @@ describe("the search listing rule", () => {
     expect(listing?.cards.map(row => [row.productSlug, row.usedBefore, row.levelLabel])).toEqual([["clay", false, "Daily"]]);
   });
 
-  it("keeps a tool added by name off every tool list, and still lists the page", () => {
-    const listing = searchListing(profile([card("manual-acme-0123456789abcdef012345")]), true);
+  it("lists a tool added by name under its name, so two people who add it meet on one tool page (#244)", () => {
+    const typed = (slug: string, name: string) => card(slug, { product: { slug, name } });
+    const sam = searchListing(profile([typed("manual-davinci-0123456789abcdef012345", "DaVinci Resolve")]), true);
+    const jo = searchListing(profile([typed("manual-davinci-fedcba9876543210fedcba", "davinci  resolve")], { handle: "synthetic-jo" }), true);
+    expect(sam?.cards).toEqual([{ productSlug: "named-davinci-resolve", productName: "DaVinci Resolve", searchText: "DaVinci Resolve davinci resolve", usedBefore: false, levelLabel: "Using" }]);
+    expect(jo?.cards.map(row => row.productSlug)).toEqual(["named-davinci-resolve"]);
+  });
+
+  it("keeps a tool added by name off tool lists when its name can't be a tool page, and still lists the page", () => {
+    const typed = (name: string) => card("manual-acme-0123456789abcdef012345", { product: { slug: "manual-acme-0123456789abcdef012345", name } });
+    const listing = searchListing(profile([typed("日本語"), typed("A very long tool name that cannot fit a slug")]), true);
     expect(listing?.page.handle).toBe("synthetic-sam");
     expect(listing?.cards).toEqual([]);
+  });
+
+  it("names a tool page the way search lists it", () => {
+    expect(listedToolSlug({ slug: "clay", name: "Clay" })).toBe("clay");
+    expect(listedToolSlug({ slug: "manual-splice-0123456789abcdef012345", name: "Splice" })).toBe("named-splice");
+    expect(listedToolSlug({ slug: "manual-cafe-0123456789abcdef012345", name: "  Café Notes!  " })).toBe("named-cafe-notes");
+    expect(listedToolSlug({ slug: "manual-fl-0123456789abcdef012345", name: "FL Studio 21" })).toBe("named-fl-studio-21");
+    expect(listedToolSlug({ slug: "manual-x-0123456789abcdef012345", name: "!!!" })).toBeNull();
+  });
+
+  it("never joins tools whose names differ only by a symbol that names a different tool", () => {
+    const slug = (name: string) => listedToolSlug({ slug: "manual-x-0123456789abcdef012345", name });
+    expect(["C", "C++", "C#", "C*", "C.", "C&C", "C@C"].map(slug)).toEqual([
+      "named-c", "named-c-plus-plus", "named-c-sharp", "named-c-star", "named-c-dot", "named-c-and-c", "named-c-at-c",
+    ]);
+    expect(slug("Node.js")).not.toBe(slug("Node js"));
+    expect(slug("Yahoo!")).toBe(slug("yahoo"));
+  });
+
+  it("keeps a name with a character that has no plain spelling off tool pages, so it never joins a different tool", () => {
+    const slug = (name: string) => listedToolSlug({ slug: "manual-x-0123456789abcdef012345", name });
+    expect(slug("M")).toBe("named-m");
+    for (const name of ["Mø", "Straße", "Ǆ Studio", "日本 Tool", "Ca$h App", "Tool™"]) expect(slug(name)).toBeNull();
+    // Accents fold to their plain letters, and punctuation that only separates words is fine.
+    expect(slug("Café Notes (Beta)")).toBe("named-cafe-notes-beta");
+    expect(slug("Bob’s Tool: v2")).toBe("named-bob-s-tool-v2");
   });
 
   it("never makes an email address searchable: an email-like name lists as the handle", () => {

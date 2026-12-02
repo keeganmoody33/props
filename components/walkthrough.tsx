@@ -17,7 +17,7 @@ import { errorMessage } from "@/src/domain/user-error";
 import { headlineField, headlineHelp } from "@/src/client/headline-suggestion";
 import {
   choiceFields, currentTool, initialAnswer, keptNote, lineAction, MORE_CHOICES, neverUsedAction, PRIMARY_CHOICES, progressLine, resumeSession, settle,
-  startSession, walkthroughLine, walkthroughQueue, walkthroughReason, walkthroughSave,
+  recordQueue, startRecordSession, startSession, walkthroughLine, walkthroughQueue, walkthroughReason, walkthroughSave,
   type WalkthroughAnswer, type WalkthroughCard, type WalkthroughChoice, type WalkthroughItem, type WalkthroughOutcome, type WalkthroughSession,
 } from "@/src/client/walkthrough";
 import styles from "./walkthrough.module.css";
@@ -218,22 +218,44 @@ function PageSummary({ session, cards, removed, onPreview, onClose }: {
  * The guided path through the collection: one tool per screen, each answer saved privately as it is given. It never
  * publishes; its last screen hands over to the existing share preview and approval.
  */
-export function Walkthrough({ cards, collection = "read" }: {
+export type LinesRequest = Readonly<{ propIds: readonly string[] }>;
+
+export function Walkthrough({ cards, collection = "read", linesRequest = null, onPreview }: {
   cards: readonly WalkthroughCard[];
   /** How much of the collection has arrived: nothing yet, some pages with more being read, or all of it. */
   collection?: "starting" | "reading" | "read";
+  /** Each new request starts a walk over just these records, such as the ones a share preview kept private for want of a line. */
+  linesRequest?: LinesRequest | null;
+  /** Asks the share step for a fresh preview, once the walk's last screen hands over to it. */
+  onPreview?: () => void;
 }) {
   const ids = useId();
   const queue = useMemo(() => walkthroughQueue(cards), [cards]);
   const [stored, setSession] = useState<WalkthroughSession | null>(null);
   const [removed, setRemoved] = useState<string[]>([]);
+  // A new request replaces whatever walk was open. It waits until the whole collection is read, so a requested record
+  // on a later page is there to be asked about.
+  const [seenRequest, setSeenRequest] = useState<LinesRequest | null>(null);
+  const [pendingRequest, setPendingRequest] = useState<LinesRequest | null>(null);
+  if (linesRequest !== seenRequest) {
+    setSeenRequest(linesRequest);
+    setPendingRequest(linesRequest);
+    if (linesRequest) setSession(null);
+  }
+  if (pendingRequest && collection === "read") {
+    setPendingRequest(null);
+    setRemoved([]);
+    setSession(startRecordSession(recordQueue(cards, pendingRequest.propIds)));
+  }
   // A product is asked about once, and whether it still needs an answer can depend on a record on a later page. So the
   // walk is offered only when the whole collection has been read. While later pages are on their way the section is
   // already here, saying so: "Next: go through your tools" points at it, and a new pick lands on the last page.
   const session = stored && resumeSession(stored, queue);
+  // A walk over requested records asks about exactly those, whatever the product-level queue holds.
+  const asked = session?.records ? recordQueue(cards, session.records) : queue;
   const reading = !session && collection === "reading";
   if (!session && !reading && (queue.length === 0 || collection !== "read")) return null;
-  const current = session && currentTool(session, queue);
+  const current = session && currentTool(session, asked);
 
   function done(propId: string, outcome: WalkthroughOutcome, name: string) {
     setSession(value => value && settle(resumeSession(value, queue), propId, outcome));
@@ -243,6 +265,7 @@ export function Walkthrough({ cards, collection = "read" }: {
     const sharing = document.getElementById("share-all");
     sharing?.scrollIntoView({ block: "start" });
     sharing?.focus();
+    onPreview?.();
   }
 
   return <section id="walkthrough" className={`onboarding-panel ${styles.walkthrough}`} aria-labelledby={`${ids}-title`}>
@@ -253,7 +276,7 @@ export function Walkthrough({ cards, collection = "read" }: {
       <p className={styles.lede}>{queue.length === 1 ? "1 tool is" : `${queue.length} tools are`} waiting for your answer. One tool per screen: how you use it, what you use it for, and the line on its card. Each answer saves privately as you go.</p>
       <button type="button" className="primary-action" onClick={() => { setRemoved([]); setSession(startSession(queue)); }}>Go through your tools one at a time</button>
     </>}
-    {session && current && <ToolScreen key={current.propId} item={current} progress={progressLine(session, queue)}
+    {session && current && <ToolScreen key={current.propId} item={current} progress={progressLine(session, asked)}
       onDone={(outcome, name) => done(current.propId, outcome, name)} onLeave={() => setSession(null)} />}
     {session && !current && <PageSummary session={session} cards={cards} removed={removed} onPreview={preview} onClose={() => setSession(null)} />}
   </section>;
@@ -266,8 +289,9 @@ const COLLECTION_PAGE = 25;
  * The walkthrough over the whole collection. It reads every page itself, with its own paging, so the sharing list
  * beside it still shows its choices a page at a time.
  */
-export function CollectionWalkthrough() {
+export function CollectionWalkthrough({ linesRequest, onPreview }: { linesRequest?: LinesRequest | null; onPreview?: () => void }) {
   const { results, status, loadMore } = usePaginatedQuery(api.onboarding.sharingCards, {}, { initialNumItems: COLLECTION_PAGE });
   useEffect(() => { if (status === "CanLoadMore") loadMore(COLLECTION_PAGE); }, [status, loadMore]);
-  return <Walkthrough cards={results} collection={status === "Exhausted" ? "read" : status === "LoadingFirstPage" ? "starting" : "reading"} />;
+  return <Walkthrough cards={results} collection={status === "Exhausted" ? "read" : status === "LoadingFirstPage" ? "starting" : "reading"}
+    linesRequest={linesRequest} onPreview={onPreview} />;
 }

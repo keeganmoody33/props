@@ -8,6 +8,7 @@ import { extractDomain, type ProductIdentity } from "../src/domain/discovery";
 import { sha256 } from "../src/domain/product-knowledge";
 import { isHttpUrl } from "../src/domain/http-url";
 import { normalizeWebsite, resolveTypedCatalogProduct } from "../src/domain/typed-product";
+import { directoryEntry } from "../src/domain/product-directory";
 import { isRelationshipConfirmed, RELATIONSHIP_EDIT_FALLBACK, relationshipEditSchema, type RelationshipEdit } from "../src/domain/inventory";
 import { approvePendingDraftImports, relationshipState } from "./inventory";
 import { statusValidator } from "./validators";
@@ -58,7 +59,8 @@ export type ResolvedProduct = Readonly<{
 /** Today's free-text rules: a catalog name or website, otherwise the owner's own manual- identity. */
 export async function resolveTypedProduct(userId: Id<"users">, name: string, website: string | undefined): Promise<ResolvedProduct> {
   const catalog = resolveTypedCatalogProduct(name, website);
-  if (catalog) return { identity: catalog.product, primaryUrl: catalog.canonicalUrl, evidence: true };
+  // A card links to the directory's home page for the product, as a directory pick does; the evidence URL is not shown.
+  if (catalog) return { identity: catalog.product, primaryUrl: directoryEntry(catalog.product.slug)?.website ?? catalog.canonicalUrl, evidence: true };
   const domain = website ? extractDomain(website)! : "";
   const identityHash = await sha256(JSON.stringify([userId, name.toLowerCase(), domain]));
   const namePrefix = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 8).replace(/-$/g, "") || "product";

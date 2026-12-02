@@ -161,8 +161,13 @@ export function walkthroughSave(card: WalkthroughCard, answer: WalkthroughAnswer
 }
 
 export type WalkthroughOutcome = "saved" | "skipped" | "removed" | "left";
-/** `products` names the product each tool in `order` is a record of, so a product is asked about once. */
-export type WalkthroughSession = Readonly<{ order: readonly string[]; settled: Readonly<Record<string, WalkthroughOutcome>>; products: Readonly<Record<string, string>> }>;
+/**
+ * `products` names the product each tool in `order` is a record of, so a product is asked about once. `records`, when
+ * present, marks a walk over exactly the records it was started for (see recordQueue): nothing joins it later.
+ */
+export type WalkthroughSession = Readonly<{
+  order: readonly string[]; settled: Readonly<Record<string, WalkthroughOutcome>>; products: Readonly<Record<string, string>>; records?: readonly string[];
+}>;
 
 const productsOf = (items: readonly WalkthroughItem[]) => Object.fromEntries(items.map(item => [item.propId, item.card.prop.productId]));
 
@@ -172,10 +177,31 @@ export function startSession(queue: readonly WalkthroughItem[]): WalkthroughSess
 }
 
 /**
+ * The given records that still have no line, in collection order. Share-all keeps each record private on its own, so
+ * a walk for the records it kept private asks about each of them, even when another record of the same product is
+ * complete (walkthroughQueue would leave that product out) or a product has two records without a line, and each
+ * answer, Never used it included, is about that record alone.
+ */
+export function recordQueue(cards: readonly WalkthroughCard[], propIds: readonly string[]): WalkthroughItem[] {
+  const wanted = new Set(propIds);
+  const records = cards.filter((card): card is WalkthroughItem["card"] => Boolean(card.product));
+  // otherRecords is 0: the walk answers each record on its own. Never used it then removes a bare duplicate, which is
+  // what takes it off the preview's list, while the product's other record keeps the tool in the collection.
+  return records.filter(card => wanted.has(card.prop._id) && !onPage(card) && walkthroughLine(card) === "")
+    .map(card => ({ propId: card.prop._id, card, otherRecords: 0 }));
+}
+
+/** A walk over exactly these records: what recordQueue gives for them when it starts. */
+export function startRecordSession(queue: readonly WalkthroughItem[]): WalkthroughSession {
+  return { ...startSession(queue), records: queue.map(item => item.propId) };
+}
+
+/**
  * Adds tools that arrived since it started, for example a later page of the collection. Another record of a product
  * already answered here stays out: removing one record of a product must not bring its twin up as a new tool.
  */
 export function resumeSession(session: WalkthroughSession, queue: readonly WalkthroughItem[]): WalkthroughSession {
+  if (session.records) return session;
   const answered = new Set(session.order.filter(id => session.settled[id]).map(id => session.products[id]));
   const added = queue.filter(item => !session.order.includes(item.propId) && !answered.has(item.card.prop.productId));
   return added.length ? { ...session, order: [...session.order, ...added.map(item => item.propId)], products: { ...session.products, ...productsOf(added) } } : session;
