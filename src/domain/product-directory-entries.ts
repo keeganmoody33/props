@@ -70,13 +70,14 @@ export const DIRECTORY_ENTRIES: readonly DirectoryEntry[] = [
   // establish usage of these specific products.
   {
     slug: "claude-code", name: "Claude Code", domain: "claude.com",
-    website: "https://code.claude.com/docs/en/monitoring-usage",
+    // A card links to the product's home page; the docs URL stays evidence-only.
+    website: "https://claude.com/product/claude-code",
     description: "AI-assisted software development.", aliases: ["claude code"], category: "AI",
     evidence: { domains: [], canonicalUrl: "https://code.claude.com/docs/en/monitoring-usage" },
   },
   {
     slug: "codex", name: "Codex", domain: "openai.com",
-    website: "https://developers.openai.com/codex/app-server/",
+    website: "https://openai.com/codex/",
     description: "AI-assisted software development.", aliases: ["codex"], category: "AI",
     evidence: { domains: [], canonicalUrl: "https://developers.openai.com/codex/app-server/" },
   },

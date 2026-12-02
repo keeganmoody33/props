@@ -127,6 +127,8 @@ describe("the shipped directory", () => {
 
   it("looks up and searches catalog entries", () => {
     expect(directoryEntry("github-copilot")?.website).toBe("https://github.com/features/copilot");
+    expect(directoryEntry("claude-code")?.website).toBe("https://claude.com/product/claude-code");
+    expect(directoryEntry("codex")?.website).toBe("https://openai.com/codex/");
     expect(directoryEntry("nope")).toBeNull();
     expect(searchDirectory("codeium").map(entry => entry.slug)).toEqual(["windsurf"]);
     expect(searchDirectory("github copilot").map(entry => entry.slug)).toEqual(["github-copilot"]);
