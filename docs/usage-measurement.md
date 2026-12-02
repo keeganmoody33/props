@@ -179,3 +179,22 @@ exclusion and conservative legacy cumulative differences. Official-format
 synthetic fixtures verify the implementation; no real-account acceptance is
 claimed. It emits a private JSON review and has no hosted pairing, installation
 or recurring collection. The browser connection prototype remains synthetic.
+
+## Local Claude Code history packet
+
+`scripts/claude-code-local-packet.mjs` reads Claude Code's local session logs
+(`~/.claude/projects/**/*.jsonl` by default) on the owner's own machine and
+prints a `proper-measurements-v1` packet. Run it with Node.js 24:
+
+```sh
+node scripts/claude-code-local-packet.mjs --timezone America/New_York > claude-code.json
+```
+
+Each month gets seven rows: sessions, active days, responses, and input,
+output, cache-read and cache-creation tokens, plus the same seven for the
+whole span. A response logged twice counts once. Only counts leave the
+script; prompts, responses, paths, session and message ids and model names
+are never copied. Every row is `PARTIAL` and `DEVICE` scoped: the logs cover
+one device, and Claude Code deletes logs older than its `cleanupPeriodDays`
+setting (30 days by default). Upload the file at `/app/collection` with
+"Another tool" and name the product. Nothing is uploaded by the script.
