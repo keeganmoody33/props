@@ -179,14 +179,16 @@ export function startSession(queue: readonly WalkthroughItem[]): WalkthroughSess
 /**
  * The given records that still have no line, in collection order. Share-all keeps each record private on its own, so
  * a walk for the records it kept private asks about each of them, even when another record of the same product is
- * complete (walkthroughQueue would leave that product out) or a product has two records without a line.
+ * complete (walkthroughQueue would leave that product out) or a product has two records without a line, and each
+ * answer, Never used it included, is about that record alone.
  */
 export function recordQueue(cards: readonly WalkthroughCard[], propIds: readonly string[]): WalkthroughItem[] {
   const wanted = new Set(propIds);
   const records = cards.filter((card): card is WalkthroughItem["card"] => Boolean(card.product));
-  return records.filter(card => wanted.has(card.prop._id) && !onPage(card) && walkthroughLine(card) === "").map(card => ({
-    propId: card.prop._id, card, otherRecords: records.filter(other => other.prop.productId === card.prop.productId).length - 1,
-  }));
+  // otherRecords is 0: the walk answers each record on its own. Never used it then removes a bare duplicate, which is
+  // what takes it off the preview's list, while the product's other record keeps the tool in the collection.
+  return records.filter(card => wanted.has(card.prop._id) && !onPage(card) && walkthroughLine(card) === "")
+    .map(card => ({ propId: card.prop._id, card, otherRecords: 0 }));
 }
 
 /** A walk over exactly these records: what recordQueue gives for them when it starts. */

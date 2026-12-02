@@ -289,7 +289,9 @@ describe("progress and resume", () => {
     const complete = { ...clay, prop: { ...clay.prop, _id: "clay-complete", headline: "Lists." } };
     expect(walkthroughQueue([complete, clay]).map(item => item.propId)).toEqual([]);
     const records = recordQueue([complete, clay], [clay.prop._id]);
-    expect(records.map(item => [item.propId, item.otherRecords])).toEqual([[clay.prop._id, 1]]);
+    // Each record is answered on its own here: Never used it removes the bare one, the complete one keeps the tool.
+    expect(records.map(item => [item.propId, item.otherRecords])).toEqual([[clay.prop._id, 0]]);
+    expect(neverUsedAction(records[0].card, 0, false, records[0].otherRecords)).toEqual({ kind: "remove", label: "Remove it and go on" });
     expect(currentTool(startRecordSession(records), records)?.propId).toBe(clay.prop._id);
     // A record given its line elsewhere is passed over.
     expect(recordQueue([complete, { ...clay, prop: { ...clay.prop, headline: "Now has one." } }], [clay.prop._id])).toEqual([]);
