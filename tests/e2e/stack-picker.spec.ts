@@ -271,6 +271,9 @@ test("a tool added from search keeps the name its owner checks, not the search t
   await expect(builder.getByRole("button", { name: "GTM engineering", exact: true })).toBeVisible();
   const search = builder.getByRole("combobox", { name: "Search products" });
   const results = builder.getByRole("listbox", { name: "Matching products" });
+  // A website left in the form from something else never rides along with a pick from search.
+  await builder.getByText("Add a tool with its website").click();
+  await builder.getByLabel("Website (optional)").fill("notion.so");
   await search.fill("davinci resolve");
   await expect(results.getByRole("option").last()).toContainText("Add “davinci resolve”");
   await search.press("ArrowUp");
@@ -281,6 +284,7 @@ test("a tool added from search keeps the name its owner checks, not the search t
   const name = builder.getByLabel("Tool name");
   await expect(name).toBeFocused();
   await expect(name).toHaveValue("davinci resolve");
+  await expect(builder.getByLabel("Website (optional)")).toHaveValue("");
   await name.fill("DaVinci Resolve");
   await builder.getByRole("button", { name: "Add to list" }).click();
   await expect(builder.getByRole("list", { name: "Your list (1)" }).locator("strong")).toHaveText(["DaVinci Resolve"]);

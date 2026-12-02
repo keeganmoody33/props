@@ -153,6 +153,8 @@ export function StackBuilder({ mode }: { mode: BuilderMode }) {
       setOpen(false);
       if (typedForm.current) typedForm.current.open = true;
       if (typedName.current) {
+        // A website typed into the form earlier belongs to whatever was being added then, not to this pick.
+        typedName.current.form?.reset();
         typedName.current.value = option.name;
         typedName.current.focus();
         typedName.current.select();
