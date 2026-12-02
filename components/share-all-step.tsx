@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useReducer, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useReducer, useState, type ReactNode } from "react";
 import { useConvex, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { PublicProfile } from "@/src/domain/public-profile";
@@ -13,13 +13,15 @@ import { errorMessage } from "@/src/domain/user-error";
 
 type Preview = ShareAllPreview<PublicProfile>;
 
-export function ShareAllSection({ identityClaimed, basis, profileUrl, onSetUpIdentity }: {
+export function ShareAllSection({ identityClaimed, basis, profileUrl, onSetUpIdentity, onAddLines, previewRequest }: {
   identityClaimed: boolean | null; basis: string; profileUrl: string; onSetUpIdentity: () => void;
+  onAddLines?: (propIds: readonly string[]) => void; previewRequest?: number;
 }) {
   const convex = useConvex();
   const publishSelected = useMutation(api.onboarding.publishSelected);
   const [listingReady, setListingReady] = useState(false);
   return <ShareAllStep identityClaimed={identityClaimed} basis={basis} profileUrl={profileUrl} onSetUpIdentity={onSetUpIdentity}
+    onAddLines={onAddLines} previewRequest={previewRequest}
     searchListing={<SearchListingChoice onReady={setListingReady} />} searchListingReady={listingReady}
     onPreview={async () => {
       const result = await convex.query(api.onboarding.previewPublication, { selections: [], shareAllConfirmed: true });
@@ -41,14 +43,25 @@ function statusText(state: ShareState<PublicProfile>) {
   return state.remainingCount ? `${shared} ${state.remainingCount} more remain; preview again to share them.` : shared;
 }
 
-export function ShareAllStep({ identityClaimed, basis, profileUrl, onSetUpIdentity, onPreview, onPublish, searchListing, searchListingReady }: {
+export function ShareAllStep({ identityClaimed, basis, profileUrl, onSetUpIdentity, onPreview, onPublish, searchListing, searchListingReady, onAddLines, previewRequest }: {
   identityClaimed: boolean | null; basis: string; profileUrl: string; onSetUpIdentity: () => void; searchListing?: ReactNode; searchListingReady?: boolean;
   onPreview: () => Promise<Preview>; onPublish: (preview: Preview) => Promise<void>;
+  /** Opens the one-at-a-time walk on the cards this preview kept private for want of a line. */
+  onAddLines?: (propIds: readonly string[]) => void;
+  /** Each new value asks for a fresh preview, as the walk's last screen does once those lines are written. */
+  previewRequest?: number;
 }) {
   const [state, dispatch] = useReducer(shareFlow<PublicProfile>, identityClaimed === true, initialShareState<PublicProfile>);
   useEffect(() => {
     if (identityClaimed !== null) dispatch({ type: "identity", claimed: identityClaimed });
   }, [identityClaimed]);
+  const previewAgain = useEffectEvent(() => {
+    // Without a handle there is nothing to preview yet; a preview or publish already running finishes first.
+    if (state.step !== "needsHandle" && state.step !== "previewing" && state.step !== "publishing") void preview();
+  });
+  useEffect(() => {
+    if (previewRequest) previewAgain();
+  }, [previewRequest]);
 
   async function preview() {
     dispatch({ type: "preview" });
@@ -70,6 +83,7 @@ export function ShareAllStep({ identityClaimed, basis, profileUrl, onSetUpIdenti
   }
 
   const shown = state.step === "previewed" || state.step === "publishing" ? state : null;
+  const needsLine = shown ? shown.preview.skipped.filter(card => card.reason === "NEEDS_A_LINE") : [];
   const resolvedUrl = state.step === "published" ? new URL(profileUrl, window.location.origin).href : "";
   const liveUrl = isHttpUrl(resolvedUrl) ? resolvedUrl : null;
 
@@ -91,6 +105,11 @@ export function ShareAllStep({ identityClaimed, basis, profileUrl, onSetUpIdenti
     <p role="alert" className={styles.error}>{state.step === "error" ? state.message : ""}</p>
     {state.step === "published" && liveUrl && <p className={styles.live}>Your public page: <a href={liveUrl} target="_blank" rel="noreferrer">{liveUrl}</a></p>}
     {shown && <>
+      {onAddLines && needsLine.length > 0 && <div className={styles.addLines}>
+        <p>{needsLine.length === 1 ? "1 tool has" : `${needsLine.length} tools have`} no line yet, so {needsLine.length === 1 ? "it stays" : "they stay"} private. A card shows only with a line in your own words.</p>
+        <button type="button" className={canApproveShare(shown.preview) ? "secondary-action" : "primary-action"} disabled={state.step === "publishing"}
+          onClick={() => onAddLines(needsLine.map(card => card.propId))}>Add lines now</button>
+      </div>}
       {shown.preview.skipped.length > 0 && <div className={styles.skipped}>
         <h4>Staying private</h4>
         <ul>{shown.preview.skipped.map(card => <li key={card.propId}><strong>{card.productName}</strong> stays private: {skipReasonText(card.reason)}</li>)}</ul>

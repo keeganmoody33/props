@@ -161,14 +161,29 @@ export function walkthroughSave(card: WalkthroughCard, answer: WalkthroughAnswer
 }
 
 export type WalkthroughOutcome = "saved" | "skipped" | "removed" | "left";
-/** `products` names the product each tool in `order` is a record of, so a product is asked about once. */
-export type WalkthroughSession = Readonly<{ order: readonly string[]; settled: Readonly<Record<string, WalkthroughOutcome>>; products: Readonly<Record<string, string>> }>;
+/**
+ * `products` names the product each tool in `order` is a record of, so a product is asked about once. `only`, when
+ * present, holds the products this walk was started for, such as the tools a share preview kept private for want of a
+ * line: tools that arrive later join it only when they are one of those.
+ */
+export type WalkthroughSession = Readonly<{
+  order: readonly string[]; settled: Readonly<Record<string, WalkthroughOutcome>>; products: Readonly<Record<string, string>>; only?: readonly string[];
+}>;
 
 const productsOf = (items: readonly WalkthroughItem[]) => Object.fromEntries(items.map(item => [item.propId, item.card.prop.productId]));
 
-/** The tools there are when the walkthrough starts. Skips live only here: after a reload a skipped tool is asked again. */
-export function startSession(queue: readonly WalkthroughItem[]): WalkthroughSession {
-  return { order: queue.map(item => item.propId), settled: {}, products: productsOf(queue) };
+/**
+ * The tools there are when the walkthrough starts, or only those of the given products. Skips live only here: after a
+ * reload a skipped tool is asked again.
+ */
+export function startSession(queue: readonly WalkthroughItem[], only?: readonly string[]): WalkthroughSession {
+  const picked = only ? queue.filter(item => only.includes(item.card.prop.productId)) : queue;
+  return { order: picked.map(item => item.propId), settled: {}, products: productsOf(picked), ...(only ? { only } : {}) };
+}
+
+/** The products of the given records, so a walk started for those records asks about each product once. */
+export function productsOfRecords(cards: readonly WalkthroughCard[], propIds: readonly string[]): string[] {
+  return [...new Set(cards.filter(card => propIds.includes(card.prop._id)).map(card => card.prop.productId))];
 }
 
 /**
@@ -177,7 +192,8 @@ export function startSession(queue: readonly WalkthroughItem[]): WalkthroughSess
  */
 export function resumeSession(session: WalkthroughSession, queue: readonly WalkthroughItem[]): WalkthroughSession {
   const answered = new Set(session.order.filter(id => session.settled[id]).map(id => session.products[id]));
-  const added = queue.filter(item => !session.order.includes(item.propId) && !answered.has(item.card.prop.productId));
+  const added = queue.filter(item => !session.order.includes(item.propId) && !answered.has(item.card.prop.productId)
+    && (!session.only || session.only.includes(item.card.prop.productId)));
   return added.length ? { ...session, order: [...session.order, ...added.map(item => item.propId)], products: { ...session.products, ...productsOf(added) } } : session;
 }
 

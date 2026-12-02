@@ -17,7 +17,7 @@ import { errorMessage } from "@/src/domain/user-error";
 import { headlineField, headlineHelp } from "@/src/client/headline-suggestion";
 import {
   choiceFields, currentTool, initialAnswer, keptNote, lineAction, MORE_CHOICES, neverUsedAction, PRIMARY_CHOICES, progressLine, resumeSession, settle,
-  startSession, walkthroughLine, walkthroughQueue, walkthroughReason, walkthroughSave,
+  productsOfRecords, startSession, walkthroughLine, walkthroughQueue, walkthroughReason, walkthroughSave,
   type WalkthroughAnswer, type WalkthroughCard, type WalkthroughChoice, type WalkthroughItem, type WalkthroughOutcome, type WalkthroughSession,
 } from "@/src/client/walkthrough";
 import styles from "./walkthrough.module.css";
@@ -218,15 +218,30 @@ function PageSummary({ session, cards, removed, onPreview, onClose }: {
  * The guided path through the collection: one tool per screen, each answer saved privately as it is given. It never
  * publishes; its last screen hands over to the existing share preview and approval.
  */
-export function Walkthrough({ cards, collection = "read" }: {
+export type LinesRequest = Readonly<{ propIds: readonly string[] }>;
+
+export function Walkthrough({ cards, collection = "read", linesRequest = null, onPreview }: {
   cards: readonly WalkthroughCard[];
   /** How much of the collection has arrived: nothing yet, some pages with more being read, or all of it. */
   collection?: "starting" | "reading" | "read";
+  /** Each new request starts a walk over just these records, such as the ones a share preview kept private for want of a line. */
+  linesRequest?: LinesRequest | null;
+  /** Asks the share step for a fresh preview, once the walk's last screen hands over to it. */
+  onPreview?: () => void;
 }) {
   const ids = useId();
   const queue = useMemo(() => walkthroughQueue(cards), [cards]);
   const [stored, setSession] = useState<WalkthroughSession | null>(null);
   const [removed, setRemoved] = useState<string[]>([]);
+  // A new request replaces whatever walk was open, while this render still holds the queue it was asked against.
+  const [startedFor, setStartedFor] = useState<LinesRequest | null>(linesRequest);
+  if (linesRequest !== startedFor) {
+    setStartedFor(linesRequest);
+    if (linesRequest) {
+      setRemoved([]);
+      setSession(startSession(queue, productsOfRecords(cards, linesRequest.propIds)));
+    }
+  }
   // A product is asked about once, and whether it still needs an answer can depend on a record on a later page. So the
   // walk is offered only when the whole collection has been read. While later pages are on their way the section is
   // already here, saying so: "Next: go through your tools" points at it, and a new pick lands on the last page.
@@ -243,6 +258,7 @@ export function Walkthrough({ cards, collection = "read" }: {
     const sharing = document.getElementById("share-all");
     sharing?.scrollIntoView({ block: "start" });
     sharing?.focus();
+    onPreview?.();
   }
 
   return <section id="walkthrough" className={`onboarding-panel ${styles.walkthrough}`} aria-labelledby={`${ids}-title`}>
@@ -266,8 +282,9 @@ const COLLECTION_PAGE = 25;
  * The walkthrough over the whole collection. It reads every page itself, with its own paging, so the sharing list
  * beside it still shows its choices a page at a time.
  */
-export function CollectionWalkthrough() {
+export function CollectionWalkthrough({ linesRequest, onPreview }: { linesRequest?: LinesRequest | null; onPreview?: () => void }) {
   const { results, status, loadMore } = usePaginatedQuery(api.onboarding.sharingCards, {}, { initialNumItems: COLLECTION_PAGE });
   useEffect(() => { if (status === "CanLoadMore") loadMore(COLLECTION_PAGE); }, [status, loadMore]);
-  return <Walkthrough cards={results} collection={status === "Exhausted" ? "read" : status === "LoadingFirstPage" ? "starting" : "reading"} />;
+  return <Walkthrough cards={results} collection={status === "Exhausted" ? "read" : status === "LoadingFirstPage" ? "starting" : "reading"}
+    linesRequest={linesRequest} onPreview={onPreview} />;
 }

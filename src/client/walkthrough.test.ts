@@ -3,7 +3,7 @@ import { shareAllSelections } from "@/src/domain/share-all";
 import { suggestedHeadline } from "@/src/domain/suggested-headline";
 import {
   choiceFields, initialAnswer, keptNote, lineAction, MORE_CHOICES, neverUsedAction, PRIMARY_CHOICES, progressLine, resumeSession, settle,
-  startSession, currentTool, walkthroughQueue, walkthroughReason, walkthroughSave, type WalkthroughCard,
+  productsOfRecords, startSession, currentTool, walkthroughQueue, walkthroughReason, walkthroughSave, type WalkthroughCard,
 } from "./walkthrough";
 
 let next = 0;
@@ -270,5 +270,18 @@ describe("progress and resume", () => {
     expect(progressLine(session, walkthroughQueue([clay, exa, devin, linear]))).toBe("1 of 4");
     const clayDoneElsewhere = walkthroughQueue([{ ...clay, prop: { ...clay.prop, headline: "Lists." } }, exa, devin, linear]);
     expect(currentTool(session, clayDoneElsewhere)?.propId).toBe(exa.prop._id);
+  });
+
+  it("walks only the tools a share preview kept private for want of a line, and keeps later arrivals out (#241)", () => {
+    const only = productsOfRecords([clay, exa, devin], [devin.prop._id, clay.prop._id, "unknown-record"]);
+    expect(only.toSorted()).toEqual([clay.prop.productId, devin.prop.productId].toSorted());
+    let session = startSession(queue, only);
+    expect(session.order).toEqual([clay.prop._id, devin.prop._id]);
+    expect(progressLine(session, queue)).toBe("1 of 2");
+    const linear = found("Linear");
+    session = resumeSession(session, walkthroughQueue([clay, exa, devin, linear]));
+    expect(session.order).toEqual([clay.prop._id, devin.prop._id]);
+    session = settle(settle(session, clay.prop._id, "saved"), devin.prop._id, "saved");
+    expect(currentTool(session, queue)).toBeUndefined();
   });
 });
